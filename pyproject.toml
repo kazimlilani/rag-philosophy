@@ -1,0 +1,37 @@
+[project]
+name = "rag-philosophy"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Kazim Lilani", email = "kazimlilani@outlook.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "chromadb>=1.5.9",
+    "ollama>=0.6.3",
+    "pymupdf>=1.28.2",
+    "tqdm>=4.70.1",
+]
+
+[project.scripts]
+rag-philosophy = "rag_philosophy:main"
+
+[build-system]
+requires = ["uv_build>=0.13.1,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "anthropic>=2.3.0",
+    "deepeval>=4.3.1",
+    "google-genai>=2.34.0",
+    "pytest>=9.1.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["tests"]
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore:builtin type Swig.*:DeprecationWarning",
+    "ignore:builtin type swigvarlink.*:DeprecationWarning",
+]
