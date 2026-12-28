@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import ollama
@@ -42,21 +43,31 @@ def build_prompt(question: str, hits: list[dict]) -> str:
     return "Sources:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
 
 
-def answer(question: str, k: int = TOP_K) -> Answer:
+def answer(question: str, k: int = TOP_K,
+           llm: Callable[[str, str], str] | None = None) -> Answer:
+    """Retrieve chunks and generate a grounded answer.
+
+    llm(system_prompt, user_prompt) -> text can replace the default local Ollama model
+    (the web UI uses this to answer with a selected cloud model).
+    """
     hits = search(question, k=k)
     if not hits or hits[0]["distance"] > MAX_DISTANCE:
         return Answer(question, NOT_COVERED, hits, refused_by_retrieval=True)
 
-    response = ollama.chat(
-        model=LLM_MODEL,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": build_prompt(question, hits)},
-        ],
-        options={"temperature": 0, "num_ctx": 8192},
-        think=False,
-    )
-    text = response["message"]["content"].strip()
+    user_prompt = build_prompt(question, hits)
+    if llm is None:
+        response = ollama.chat(
+            model=LLM_MODEL,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            options={"temperature": 0, "num_ctx": 8192},
+            think=False,
+        )
+        text = response["message"]["content"].strip()
+    else:
+        text = llm(SYSTEM_PROMPT, user_prompt).strip()
     cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 1 <= int(n) <= len(hits)})
     return Answer(question, text, hits, cited)
 
