@@ -10,6 +10,14 @@ supports local and cloud judges.
 See [CLAUDE.md](CLAUDE.md) for the pipeline, the test suites, the evaluation settings and the
 known issues.
 
+## Student assignment (5 marks, due Wednesday 6 January 2027)
+
+- [Assignment brief](assignments/RAG_Assignment_Brief.pdf) - tasks, marking scheme, screenshot
+  checklist, reflection questions and submission rules.
+- [Step-by-step setup guide](assignments/RAG_Setup_Guide.pdf) - cloning the repository, running
+  a local Ollama model, creating and configuring a Paranine API key, and converting your
+  document to vectors in ChromaDB before running the RAG app.
+
 ## The book is not in this repository
 
 The book is under copyright, so `data/` (the PDF, the processed chunks and the ChromaDB index)
@@ -30,10 +38,15 @@ uv run python -m rag_philosophy.index
 
 ## Interactive teaching demo
 
-`src/rag_philosophy/web.py` serves a step-by-step RAG classroom page at
-`http://127.0.0.1:8501`. Each question runs the real pipeline and streams its actual stages:
-query, ONNX query embedding, ChromaDB cosine search, retrieved passages, distance guardrail,
-prompt augmentation, LLM generation, and final citations.
+`src/rag_philosophy/web.py` serves a step-by-step RAG classroom app at
+`http://127.0.0.1:8501`:
+
+- `/` - main pipeline walkthrough: query, ONNX query embedding, ChromaDB cosine search,
+  retrieved passages, distance guardrail, prompt augmentation, LLM generation and citations.
+- `/compare` - same question asked twice: model alone (no document) vs model + your document (RAG).
+- `/chatbot` - multi-turn chat that remembers previous questions and answers (last 8 messages),
+  shows the complete context window sent to the model, and disables the distance guardrail so
+  follow-up questions are not blocked.
 
 On this Windows PC (no `uv` installed):
 
@@ -41,20 +54,28 @@ On this Windows PC (no `uv` installed):
 .\.venv\Scripts\python.exe -m rag_philosophy.web
 ```
 
-Configure `.env` (gitignored; never put keys in the page):
+Configure `.env` (gitignored; never put keys in the page). Copy the safe placeholder template
+`.env.example` and edit it:
 
 ```dotenv
 RAG_EMBED_BACKEND=onnx
-RAG_LLM_PROVIDER=openrouter
-RAG_MODEL=openrouter/free
-OPENROUTER_API_KEY=your_free_key_from_openrouter
+RAG_LLM_PROVIDER=opencode
+RAG_MODEL=beam-contributor
+OPENCODE_API_KEY=your_opencode_key
+# Optional providers:
+# RAG_LLM_PROVIDER=paranine
+# RAG_MODEL=paranine/qwen4-35b-a3b
+# P9_BASE_URL=https://sovereign.paranine.com/v1
+# P9_API_KEY=your_paranine_key
+# RAG_LLM_PROVIDER=ollama
+# RAG_LLM=qwen3:1.7b
 ```
 
 - Embeddings stay local: `all-MiniLM-L6-v2` ONNX, 384 dimensions, existing 2,044-vector index.
-- Default answer provider: OpenRouter free router (`openrouter/free`). Only `openrouter/free`
-  and `:free` models are accepted; paid models are rejected and never used as fallback.
-- If the key is missing, rate-limited, timed out, or the API fails, the page shows a clear
-  error after the retrieval stages. It never silently starts local Ollama.
+- Supported answer providers: OpenCode free (default), Paranine (`P9_BASE_URL` / `P9_API_KEY`),
+  OpenRouter free models, and local Ollama as an explicit optional choice.
+- If a provider key is missing, rate-limited, timed out, or the API fails, the page shows a clear
+  error after the retrieval stages. It never silently falls back to a paid model or local Ollama.
 - Local Ollama `qwen3:1.7b` is available in the dropdown only as an explicit optional choice.
 - Request timeout: `RAG_LLM_TIMEOUT` (default 60 s); max output: `RAG_MAX_TOKENS` (default 1024).
 
