@@ -9,3 +9,11 @@ __pycache__/
 *.pyc
 .DS_Store
 /test
+
+# Generated slides and temp files
+RAG_Teaching_Slides.pdf
+create_slides.py
+pdf_raw.txt
+pdf_raw_ascii.txt
+log*.txt
+tmpout.txt

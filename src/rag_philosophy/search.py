@@ -4,8 +4,15 @@ Run:  uv run python -m rag_philosophy.search "What does Russell say about Pythag
 """
 import sys
 import time
+from collections.abc import Callable
 
-from rag_philosophy.store import embed_query, get_collection
+from rag_philosophy.store import (
+    COLLECTION,
+    EMBED_BACKEND,
+    EMBED_MODEL,
+    embed_query,
+    get_collection,
+)
 
 
 def cite(meta: dict) -> str:
@@ -22,15 +29,49 @@ def cite(meta: dict) -> str:
     return f"{meta['chapter']}, {pages}"
 
 
-def search(question: str, k: int = 5) -> list[dict]:
+def search_with_trace(
+    question: str,
+    k: int = 5,
+    on_embedding: Callable[[list[float], float], None] | None = None,
+) -> dict:
+    """Embed the question and query ChromaDB, returning hits plus real timing/vector data.
+
+    `search()` and the teaching UI both use this single implementation, so what students
+    see is the actual retrieval path, not a re-enactment.
+    """
     collection = get_collection()
-    result = collection.query(query_embeddings=[embed_query(question)], n_results=k)
-    return [
-        {"id": id_, "text": doc, "meta": meta, "distance": dist}
+    collection_count = collection.count()
+
+    t0 = time.perf_counter()
+    vector = embed_query(question)
+    t1 = time.perf_counter()
+    embed_ms = round((t1 - t0) * 1000, 1)
+    if on_embedding is not None:
+        on_embedding(vector, embed_ms)
+
+    result = collection.query(query_embeddings=[vector], n_results=k)
+    t2 = time.perf_counter()
+    hits = [
+        {"id": id_, "text": doc, "meta": meta, "distance": float(dist)}
         for id_, doc, meta, dist in zip(
             result["ids"][0], result["documents"][0], result["metadatas"][0], result["distances"][0]
         )
     ]
+    return {
+        "hits": hits,
+        "query_vector": vector,
+        "embedding_model": EMBED_MODEL,
+        "embedding_backend": EMBED_BACKEND,
+        "dimensions": len(vector),
+        "collection": COLLECTION,
+        "collection_count": collection_count,
+        "embed_ms": embed_ms,
+        "search_ms": round((t2 - t1) * 1000, 1),
+    }
+
+
+def search(question: str, k: int = 5) -> list[dict]:
+    return search_with_trace(question, k=k)["hits"]
 
 
 def main() -> None:

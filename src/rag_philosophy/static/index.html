@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How RAG Works — Philosophy Teaching Demo</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --text: #1c2430;
+    --muted: #627084;
+    --border: #dce2ec;
+    --accent: #3156d3;
+    --accent-soft: #eaf0ff;
+    --good: #157347;
+    --good-soft: #e7f5ee;
+    --warn: #9a5b00;
+    --warn-soft: #fff4dd;
+    --bad: #b42318;
+    --bad-soft: #fdecea;
+    --skip: #6b7280;
+    --skip-soft: #eef0f4;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c;
+      --card: #1a2029;
+      --text: #e9edf4;
+      --muted: #9aa7b8;
+      --border: #2c3644;
+      --accent: #8aa8ff;
+      --accent-soft: #1d2a4a;
+      --good: #75d6a4;
+      --good-soft: #163326;
+      --warn: #ffc66d;
+      --warn-soft: #3a2c12;
+      --bad: #ff8f85;
+      --bad-soft: #3c1d1c;
+      --skip: #aab2c0;
+      --skip-soft: #262d38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+  header.top { padding: .5rem 0 1rem; }
+  .eyebrow { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: clamp(1.5rem, 3.4vw, 2.15rem); line-height: 1.18; margin: .35rem 0 .5rem; }
+  .lead { margin: 0; color: var(--muted); max-width: 850px; }
+  .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .85rem; }
+  .chip { font-size: .78rem; color: var(--muted); background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: .24rem .62rem; }
+  .banner { margin: 1rem 0; padding: .75rem .9rem; border-radius: 10px; border: 1px solid var(--border); background: var(--warn-soft); color: var(--warn); font-size: .9rem; }
+  .banner.hidden { display: none; }
+  .hidden { display: none !important; }
+  .settings-row { display:grid; grid-template-columns: 220px 1fr; gap:.6rem .9rem; align-items:center; padding:.55rem .75rem; border:1px solid var(--border); border-radius:10px; background:var(--bg); }
+  .settings-row label { font-size:.85rem; color:var(--muted); }
+  .settings-row input, .settings-row select { width:100%; padding:.5rem .6rem; border:1px solid var(--border); border-radius:8px; background:var(--card); color:var(--text); }
+  .settings-row input:focus, .settings-row select:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .settings-key { font-family:var(--mono); font-size:.8rem; color:var(--accent); }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+  form.ask { display: grid; grid-template-columns: minmax(250px, 340px) 1fr auto; gap: .6rem; align-items: stretch; }
+  label.field-label { display: block; font-size: .76rem; color: var(--muted); margin-bottom: .2rem; }
+  select, input[type=text], button { font: inherit; }
+  select, input[type=text] {
+    width: 100%; padding: .68rem .75rem; border: 1px solid var(--border);
+    border-radius: 9px; background: var(--bg); color: var(--text);
+  }
+  input[type=text]:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.primary {
+    padding: .68rem 1.1rem; border: 0; border-radius: 9px; background: var(--accent);
+    color: #fff; font-weight: 650; cursor: pointer; white-space: nowrap;
+  }
+  @media (prefers-color-scheme: dark) { button.primary { color: #0f1420; } }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  .examples { margin-top: .75rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+  .examples span { font-size: .8rem; color: var(--muted); }
+  button.example {
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    border-radius: 999px; padding: .28rem .65rem; font-size: .82rem; cursor: pointer;
+  }
+  button.example:hover { border-color: var(--accent); color: var(--accent); }
+  .live-status { min-height: 1.4rem; margin: .75rem 0 .25rem; font-size: .9rem; color: var(--muted); }
+  .error-box { margin: .75rem 0; padding: .85rem .95rem; border-radius: 10px; border: 1px solid var(--bad); background: var(--bad-soft); color: var(--bad); white-space: pre-wrap; }
+  .error-box.hidden { display: none; }
+  .error-box strong { display: block; margin-bottom: .2rem; }
+
+  .flow-wrap { margin: 1rem 0 1.2rem; overflow-x: auto; padding-bottom: .2rem; }
+  .flow { display: flex; align-items: center; gap: .35rem; min-width: 900px; }
+  .flow-node {
+    border: 1px solid var(--border); background: var(--card); border-radius: 10px;
+    padding: .45rem .55rem; min-width: 102px; flex: 1; text-align: center;
+    font-size: .76rem; color: var(--muted); transition: .15s ease;
+  }
+  .flow-node b { display: block; color: var(--text); font-size: .78rem; }
+  .flow-node.done { border-color: var(--good); background: var(--good-soft); color: var(--good); }
+  .flow-node.done b { color: var(--good); }
+  .flow-node.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .flow-node.skipped { opacity: .55; border-style: dashed; }
+  .flow-node.refused, .flow-node.error { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+  .flow-node.refused b, .flow-node.error b { color: var(--bad); }
+  .flow-arrow { color: var(--muted); font-size: .9rem; flex: 0 0 auto; }
+
+  .stage {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    margin: .8rem 0; overflow: hidden;
+  }
+  .stage.pending { opacity: .66; }
+  .stage.active { border-color: var(--accent); }
+  .stage.done, .stage.passed { border-color: var(--good); }
+  .stage.error { border-color: var(--bad); }
+  .stage.refused { border-color: var(--bad); }
+  .stage.skipped { opacity: .6; border-style: dashed; }
+  .stage-head { display: flex; align-items: center; gap: .65rem; padding: .8rem .95rem; flex-wrap: wrap; }
+  .stage-num {
+    flex: 0 0 auto; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); font-weight: 750; font-size: .9rem;
+  }
+  .stage.refused .stage-num, .stage.error .stage-num { background: var(--bad-soft); color: var(--bad); }
+  .stage.done .stage-num, .stage.passed .stage-num { background: var(--good-soft); color: var(--good); }
+  .stage.skipped .stage-num { background: var(--skip-soft); color: var(--skip); }
+  .stage-title { font-weight: 700; flex: 1; min-width: 180px; }
+  .stage-title small { font-weight: 500; color: var(--muted); display: block; font-size: .78rem; }
+  .badge { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .15rem .55rem; background: var(--skip-soft); color: var(--skip); white-space: nowrap; }
+  .badge.done, .badge.passed { background: var(--good-soft); color: var(--good); }
+  .badge.active, .badge.running { background: var(--accent-soft); color: var(--accent); }
+  .badge.error, .badge.refused, .badge.failed { background: var(--bad-soft); color: var(--bad); }
+  .badge.skipped { background: var(--skip-soft); color: var(--skip); }
+  .stage-body { padding: 0 .95rem .95rem; }
+  .explain { margin: .15rem 0 .75rem; padding-left: 1.15rem; color: var(--muted); font-size: .9rem; }
+  .explain li { margin: .22rem 0; }
+  .explain strong { color: var(--text); }
+  .output { font-size: .9rem; }
+  .output:empty { display: none; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem; margin: .5rem 0; }
+  .meta-box { border: 1px solid var(--border); border-radius: 9px; padding: .5rem .6rem; background: var(--bg); min-width: 0; }
+  .meta-box .k { display: block; font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .meta-box .v { font-weight: 600; overflow-wrap: anywhere; }
+  code, .mono { font-family: var(--mono); font-size: .86em; }
+  .vector-code {
+    display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+    padding: .6rem .7rem; overflow-x: auto; white-space: nowrap; color: var(--text); margin: .45rem 0;
+  }
+  table.hits { width: 100%; border-collapse: collapse; margin: .5rem 0; font-size: .84rem; }
+  table.hits th, table.hits td { border-bottom: 1px solid var(--border); padding: .45rem .4rem; text-align: left; vertical-align: top; }
+  table.hits th { color: var(--muted); font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; }
+  table.hits td.preview { color: var(--muted); min-width: 220px; }
+  .table-scroll { overflow-x: auto; }
+  .passage-card { border: 1px solid var(--border); border-radius: 10px; padding: .65rem .75rem; margin: .55rem 0; background: var(--bg); }
+  .passage-card .p-head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .35rem; font-size: .85rem; font-weight: 650; }
+  .tag { font-size: .72rem; font-weight: 600; color: var(--muted); background: var(--skip-soft); border-radius: 6px; padding: .06rem .4rem; }
+  .tag.cited { color: var(--good); background: var(--good-soft); }
+  .tag.uncited { color: var(--muted); background: var(--skip-soft); }
+  .passage-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .86rem; margin: 0; font-family: inherit; }
+  details.raw { margin-top: .55rem; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
+  details.raw summary { cursor: pointer; padding: .48rem .6rem; font-size: .84rem; font-weight: 600; color: var(--muted); }
+  pre.raw-pre { margin: 0; padding: .65rem .75rem; border-top: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .78rem; max-height: 340px; overflow-y: auto; }
+  .decision { border-radius: 10px; padding: .65rem .75rem; margin: .4rem 0; font-weight: 600; }
+  .decision.pass { background: var(--good-soft); color: var(--good); }
+  .decision.block { background: var(--bad-soft); color: var(--bad); }
+  .final-answer { border: 1px solid var(--border); border-radius: 11px; padding: .85rem .95rem; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1rem; }
+  button.cite-link {
+    display: inline; border: 0; padding: 0 .1rem; margin: 0; background: transparent;
+    color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline;
+  }
+  .sources-title { margin: .9rem 0 .35rem; font-size: .95rem; }
+  .highlight { box-shadow: 0 0 0 3px var(--accent); }
+  .skip-note { color: var(--skip); font-style: italic; font-size: .9rem; }
+  .small-note { color: var(--muted); font-size: .82rem; margin: .4rem 0; }
+  footer { margin-top: 2rem; color: var(--muted); font-size: .82rem; }
+  @media (max-width: 760px) {
+    form.ask { grid-template-columns: 1fr; }
+    button.primary { padding: .75rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="eyebrow">Interactive NLP Teaching Demonstration</div>
+    <h1>How does Retrieval-Augmented Generation (RAG) work?</h1>
+    <p class="lead">Ask a question about Bertrand Russell's <em>A History of Western Philosophy</em> and watch the real pipeline run: query embedding, ChromaDB similarity search, retrieved passages, guardrail check, prompt augmentation, hosted LLM generation, and source citations.</p>
+    <div class="chips" id="statsChips">
+      <span class="chip">Embeddings local: ONNX MiniLM (384 dims)</span>
+      <span class="chip">Vector store: ChromaDB</span>
+      <span class="chip">Answer model: OpenRouter free router</span>
+    </div>
+    <div style="margin-top:.6rem;">
+      <button id="settingsBtn" class="primary" type="button" style="padding:.45rem .85rem; font-size:.85rem;">⚙️ Settings & Restart</button>
+      <a href="/compare" style="margin-left:.75rem; font-size:.85rem; color:var(--accent); text-decoration:underline; font-weight:650;">⚖️ Compare: model alone vs. model + document</a>
+      <a href="/chatbot" style="margin-left:.75rem; font-size:.85rem; color:var(--accent); text-decoration:underline; font-weight:650;">💬 Multi-turn RAG chatbot</a>
+      <a href="/settings" style="margin-left:.5rem; font-size:.85rem; color:var(--accent); text-decoration:underline;">Open /settings page</a>
+    </div>
+  </header>
+
+  <div id="setupBanner" class="banner hidden" role="status"></div>
+
+  <section class="panel" aria-label="Ask a question">
+    <form id="askForm" class="ask">
+      <div>
+        <label class="field-label" for="model">Answering model</label>
+        <select id="model" title="Choose a free OpenRouter model or the optional local Ollama model"></select>
+      </div>
+      <div>
+        <label class="field-label" for="question">Student question</label>
+        <input id="question" type="text" maxlength="1000" autocomplete="off" placeholder="e.g. What is Kant's categorical imperative?" autofocus>
+      </div>
+      <div style="display:flex; align-items:flex-end;">
+        <button id="runBtn" class="primary" type="submit">Run RAG pipeline</button>
+      </div>
+    </form>
+    <div class="examples" id="examples">
+      <span>Try a book question:</span>
+      <button class="example" type="button" data-q="What is Kant's categorical imperative?">Kant's categorical imperative</button>
+      <button class="example" type="button" data-q="What is Plato's theory of Forms?">Plato's theory of Forms</button>
+      <button class="example" type="button" data-q="Why did Socrates refuse to escape from prison?">Socrates' refusal to escape</button>
+      <button class="example" type="button" data-q="What did Pythagoras mean by 'all things are numbers'?">Pythagoras and numbers</button>
+      <button class="example" type="button" data-q="What is logical atomism?">Logical atomism</button>
+    </div>
+  </section>
+
+  <!-- Settings panel (toggled by Settings button) -->
+  <section class="panel hidden" id="settingsPanel" aria-label="Settings">
+    <div class="stage-head" style="display:flex; align-items:center; gap:.6rem; margin-bottom:1rem;">
+      <div class="stage-num" style="background:var(--accent); color:#fff;">S</div>
+      <div class="stage-title">Settings <small>Edit these values, click Save, then restart the server</small></div>
+    </div>
+    <p class="lead" style="color:var(--muted); font-size:.9rem; margin-bottom:1rem;">
+      Settings are stored in <code>.env</code> in the project folder. Changes take effect only after you
+      <strong>stop and restart</strong> the server. Backend code: <code>src/rag_philosophy/web.py</code>
+      (functions <code>settings_payload()</code>, <code>_read_env()</code>, <code>_write_env()</code>).
+    </p>
+    <form id="settingsForm" style="display:grid; gap:.75rem; max-width:700px;">
+      <div id="settingsFields"></div>
+      <div style="display:flex; gap:.6rem; margin-top:.5rem; flex-wrap:wrap;">
+        <button id="saveSettingsBtn" class="primary" type="button">Save Settings</button>
+        <button id="restartServerBtn" type="button" style="padding:.68rem 1rem; border:1px solid var(--bad); background:var(--bad-soft); color:var(--bad); border-radius:9px; cursor:pointer; font-weight:600;">Restart Server</button>
+        <button id="resetSettingsBtn" type="button" style="padding:.68rem 1rem; border:1px solid var(--border); background:var(--bg); border-radius:9px; color:var(--text); cursor:pointer;">Reset</button>
+        <span id="settingsSaveMsg" style="font-size:.85rem; color:var(--good); margin-left:auto; align-self:center;"></span>
+      </div>
+      <div id="restartMsg" style="font-size:.85rem; color:var(--warn); margin-top:.35rem;" class="hidden"></div>
+    </form>
+    <div style="margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border); font-size:.85rem; color:var(--muted);">
+      <p><strong>What each setting does:</strong></p>
+      <ul style="margin:.4rem 0 .4rem 1.2rem; line-height:1.6;">
+        <li><strong>Answer provider:</strong> Which LLM service to use — <code>opencode</code> (OpenCode free models), <code>openrouter</code> (OpenRouter free router), or <code>ollama</code> (local Ollama, optional).</li>
+        <li><strong>Answer model:</strong> The specific model id, e.g. <code>beam-contributor</code> or <code>openrouter/free</code>. Leave blank to use the provider default.</li>
+        <li><strong>Guardrail threshold:</strong> Maximum cosine distance (0–1) for the best retrieved chunk. If the best chunk is farther than this, the pipeline refuses and the LLM is <em>not</em> called. Lower = stricter. Code: <code>MAX_DISTANCE</code> in <code>src/rag_philosophy/answer.py</code>.</li>
+        <li><strong>Top-K chunks:</strong> How many book passages to retrieve for each question. Code: <code>RAG_TOP_K</code>.</li>
+        <li><strong>LLM timeout:</strong> Seconds to wait for the LLM answer before giving up. Code: <code>RAG_LLM_TIMEOUT</code> in <code>src/rag_philosophy/llm.py</code>.</li>
+        <li><strong>Max output tokens:</strong> Maximum length of the LLM's answer. Code: <code>RAG_MAX_TOKENS</code> in <code>src/rag_philosophy/llm.py</code>.</li>
+      </ul>
+      <p style="font-size:.8rem; color:var(--bad);">
+        <strong>Teaching note:</strong> The guardrail exists so the app refuses questions the book doesn't cover
+        (for example "capital of Australia") instead of making up an answer. Raising or lowering the threshold
+        changes which questions pass — try it with an in-book question and an off-topic question to see the difference.
+      </p>
+    </div>
+  </section>
+
+  <div id="liveStatus" class="live-status" aria-live="polite"></div>
+  <div id="errorBox" class="error-box hidden" role="alert"><strong>Pipeline message</strong><span id="errorText"></span></div>
+
+  <div class="flow-wrap" aria-label="RAG pipeline diagram">
+    <div class="flow" id="flow">
+      <div class="flow-node" data-node="query"><b>1. Question</b>user query</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="embedding"><b>2. Embedding</b>384-number vector</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="search"><b>3. Vector Search</b>ChromaDB top-k</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="context"><b>4. Context</b>book passages</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="guardrail"><b>Safety Gate</b>Stage 8 distance check</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="prompt"><b>5. Prompt</b>augmentation</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="generation"><b>6. LLM API</b>OpenRouter free</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" data-node="final"><b>7. Answer</b>citations [n]</div>
+    </div>
+  </div>
+
+  <!-- Stage 1 -->
+  <article class="stage pending" id="stage-query" data-stage="query">
+    <div class="stage-head">
+      <div class="stage-num">1</div>
+      <div class="stage-title">User Query <small>What the student asks</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li><strong>A user query</strong> is the natural-language question a student types.</li>
+        <li>RAG needs a question so it knows <em>what evidence to look for</em> before writing an answer.</li>
+        <li>After you submit, the server sends the question into the retrieval pipeline; the original wording is kept intact.</li>
+        <li>Retrieving relevant passages first gives the LLM evidence instead of relying only on its memory.</li>
+      </ul>
+      <div class="output" id="out-query"></div>
+    </div>
+  </article>
+
+  <!-- Stage 2 -->
+  <article class="stage pending" id="stage-embedding" data-stage="embedding">
+    <div class="stage-head">
+      <div class="stage-num">2</div>
+      <div class="stage-title">Query Embedding <small>Turning language into numbers</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li><strong>An embedding</strong> is a list of numbers (a vector) that represents the meaning of text.</li>
+        <li>The local ONNX model <code>all-MiniLM-L6-v2</code> converts the question into a vector, entirely on this computer's CPU.</li>
+        <li>Converting the question into numbers lets us compare its meaning with thousands of book chunks using mathematics.</li>
+        <li><strong>384-dimensional</strong> means the vector has 384 coordinates; each coordinate captures part of the text's semantic pattern.</li>
+        <li>Semantic similarity can find passages with the same idea even when they use different keywords.</li>
+      </ul>
+      <div class="output" id="out-embedding"></div>
+    </div>
+  </article>
+
+  <!-- Stage 3 -->
+  <article class="stage pending" id="stage-search" data-stage="search">
+    <div class="stage-head">
+      <div class="stage-num">3</div>
+      <div class="stage-title">Vector Search in ChromaDB <small>Finding nearest passages</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li><strong>A vector database</strong> stores each chunk's embedding together with its text and metadata, and searches by similarity.</li>
+        <li>We use <strong>ChromaDB</strong> because it is persistent and runs locally over the indexed book chunks.</li>
+        <li><strong>Cosine similarity</strong> measures the angle between two vectors: closer to 1 means more similar meaning.</li>
+        <li><strong>Cosine distance</strong> = 1 − cosine similarity: lower distance means a better match.</li>
+        <li><strong>Top-k retrieval</strong> means asking for the k nearest chunks; here k = 6.</li>
+      </ul>
+      <div class="output" id="out-search"></div>
+    </div>
+    <div style="margin-top:1rem; padding:1rem; background:var(--bg); border-radius:10px; border:1px solid var(--border);">
+      <h3 style="margin:0 0 .6rem; font-size:.95rem; color:var(--accent);">📐 Cosine Similarity vs. Cosine Distance — Visual Guide</h3>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; align-items:start;">
+        <div>
+          <svg viewBox="0 0 240 180" width="100%" style="max-width:240px; display:block; margin:0 auto;">
+            <!-- Axes -->
+            <line x1="30" y1="150" x2="210" y2="150" stroke="var(--border)" stroke-width="1.5"/>
+            <line x1="30" y1="150" x2="30" y2="30" stroke="var(--border)" stroke-width="1.5"/>
+            <!-- Arrow heads -->
+            <polygon points="210,147 216,150 210,153" fill="var(--muted)"/>
+            <polygon points="27,30 30,24 33,30" fill="var(--muted)"/>
+            <!-- Vector A (question) -->
+            <line x1="30" y1="150" x2="120" y2="60" stroke="var(--accent)" stroke-width="2.5" marker-end="url(#arrowA)"/>
+            <circle cx="120" cy="60" r="4" fill="var(--accent)"/>
+            <text x="125" y="55" font-size="11" fill="var(--accent)" font-weight="600">Query vector</text>
+            <!-- Vector B (chunk) -->
+            <line x1="30" y1="150" x2="160" y2="90" stroke="var(--good)" stroke-width="2.5" marker-end="url(#arrowB)"/>
+            <circle cx="160" cy="90" r="4" fill="var(--good)"/>
+            <text x="165" y="85" font-size="11" fill="var(--good)" font-weight="600">Chunk vector</text>
+            <!-- Angle arc -->
+            <path d="M 60 120 Q 75 105 90 120" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="4,2"/>
+            <text x="72" y="112" font-size="10" fill="var(--warn)" font-weight="700">θ</text>
+            <defs>
+              <marker id="arrowA" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <polygon points="0,0 8,4 0,8" fill="var(--accent)"/>
+              </marker>
+              <marker id="arrowB" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+                <polygon points="0,0 8,4 0,8" fill="var(--good)"/>
+              </marker>
+            </defs>
+          </svg>
+          <p style="text-align:center; font-size:.78rem; color:var(--muted); margin:.3rem 0 0;">
+            θ = angle between query and chunk vectors
+          </p>
+        </div>
+        <div>
+          <div style="margin-bottom:.6rem;">
+            <div style="font-size:.82rem; font-weight:600; color:var(--good); margin-bottom:.2rem;">Cosine Similarity</div>
+            <div style="font-size:.8rem; color:var(--muted); line-height:1.5;">
+              Measures the <strong>angle</strong> between two vectors.<br>
+              • <strong>1.0</strong> = identical direction (same meaning)<br>
+              • <strong>0.5</strong> = 60° angle (somewhat related)<br>
+              • <strong>0.0</strong> = 90° angle (unrelated)<br>
+              <em>Higher is better.</em>
+            </div>
+          </div>
+          <div style="margin-bottom:.6rem;">
+            <div style="font-size:.82rem; font-weight:600; color:var(--bad); margin-bottom:.2rem;">Cosine Distance</div>
+            <div style="font-size:.8rem; color:var(--muted); line-height:1.5;">
+              = 1 − Cosine Similarity<br>
+              • <strong>0.0</strong> = perfect match (same meaning)<br>
+              • <strong>0.5</strong> = somewhat related<br>
+              • <strong>1.0</strong> = completely unrelated<br>
+              <em>Lower is better.</em>
+            </div>
+          </div>
+          <div style="background:var(--card); border:1px solid var(--border); border-radius:8px; padding:.5rem .7rem; font-size:.78rem;">
+            <strong>Our guardrail:</strong> If the best chunk's cosine distance is
+            <strong style="color:var(--bad);">&gt; 0.45</strong>, the book does not appear
+            to cover the question → <strong>refuse</strong> (no LLM call).
+            <br><br>
+            <strong>Example from a real run:</strong><br>
+            • Kant question → distance 0.276 → <span style="color:var(--good);">PASS</span> (similarity 0.724)<br>
+            • FIFA question → distance 0.870 → <span style="color:var(--bad);">REFUSE</span> (similarity 0.130)
+          </div>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <!-- Stage 4 -->
+  <article class="stage pending" id="stage-context" data-stage="context">
+    <div class="stage-head">
+      <div class="stage-num">4</div>
+      <div class="stage-title">Retrieved Context <small>Actual passages from Russell's book</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li><strong>A chunk</strong> is a small passage of the book (about 1,200 characters, split at sentence boundaries).</li>
+        <li>We divide the book into chunks so each passage fits in the prompt and retrieval can be focused.</li>
+        <li>Chunks overlap by about 200 characters so ideas crossing a boundary are not lost.</li>
+        <li><strong>Chapter and page metadata</strong> tell us where the text came from and become the citation.</li>
+        <li>Retrieving several chunks gives broader coverage; the <strong>grounding</strong> rule restricts the LLM to this evidence, reducing hallucination.</li>
+      </ul>
+      <div class="output" id="out-context"></div>
+    </div>
+  </article>
+
+  <!-- Stage 8 (safety gate runs here, before generation) -->
+  <article class="stage pending" id="stage-guardrail" data-stage="guardrail">
+    <div class="stage-head">
+      <div class="stage-num">8</div>
+      <div class="stage-title">Retrieval Guardrail and Refusal <small>Safety gate: checked after retrieval, before the LLM (lesson stage 8)</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li>RAG applications need a guardrail so unrelated questions are not answered confidently from random passages.</li>
+        <li>The rule here: if the best chunk's cosine distance is <strong>greater than 0.45</strong>, refuse with “The book does not appear to cover this question.” and do not call the LLM.</li>
+        <li>Retrieval confidence matters because low similarity means the book probably lacks the evidence needed.</li>
+        <li>An LLM should not be forced to answer every question; saying “not covered” is often the honest response.</li>
+        <li>Cosine distance is only a similarity signal: it does not prove an answer is correct.</li>
+      </ul>
+      <div class="output" id="out-guardrail"></div>
+    </div>
+  </article>
+
+  <!-- Stage 5 -->
+  <article class="stage pending" id="stage-prompt" data-stage="prompt">
+    <div class="stage-head">
+      <div class="stage-num">5</div>
+      <div class="stage-title">Prompt Construction / Augmentation <small>Assembling the actual prompt</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li><strong>Prompt augmentation</strong> means adding retrieved evidence to the user's question before sending it to the LLM.</li>
+        <li>The prompt has three parts: <strong>system instructions</strong>, <strong>numbered retrieved context</strong>, and the <strong>student's question</strong>.</li>
+        <li><strong>Grounding</strong> means instructing the model to answer only from the supplied sources and cite them.</li>
+        <li>The LLM never queries ChromaDB itself; it only sees the text placed in this prompt.</li>
+        <li>The instructions forbid adding outside facts so the model does not invent unsupported claims.</li>
+      </ul>
+      <div class="output" id="out-prompt"></div>
+    </div>
+  </article>
+
+  <!-- Stage 6 -->
+  <article class="stage pending" id="stage-generation" data-stage="generation">
+    <div class="stage-head">
+      <div class="stage-num">6</div>
+      <div class="stage-title">LLM Generation <small>Sending the augmented prompt to the hosted model</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li><strong>A Large Language Model (LLM)</strong> is a neural network trained to predict and generate text.</li>
+        <li>It receives the augmented prompt and generates a natural-language answer token by token.</li>
+        <li><strong>Retrieval</strong> finds the evidence; <strong>generation</strong> turns that evidence into a readable answer.</li>
+        <li>The LLM is needed in this RAG pipeline to synthesize and explain the passages in response to the question.</li>
+        <li>We show the input prompt, retrieved evidence, and final output — not hidden internal reasoning, which is not visible.</li>
+      </ul>
+      <div class="output" id="out-generation"></div>
+    </div>
+  </article>
+
+  <!-- Stage 7 -->
+  <article class="stage pending" id="stage-final" data-stage="final">
+    <div class="stage-head">
+      <div class="stage-num">7</div>
+      <div class="stage-title">Final Answer and Citations <small>Connecting claims back to the book</small></div>
+      <span class="badge">Pending</span>
+    </div>
+    <div class="stage-body">
+      <ul class="explain">
+        <li>The final answer is generated by the LLM and uses numbered markers like <strong>[1]</strong> and <strong>[2]</strong>.</li>
+        <li>Each marker points to the chapter, page, and original passage retrieved in earlier stages.</li>
+        <li>The LLM writes the response; the citations let you verify which retrieved evidence supports it.</li>
+        <li>Click a citation marker in the answer to jump to its source passage below.</li>
+      </ul>
+      <div class="output" id="out-final"></div>
+    </div>
+  </article>
+
+  <footer>
+    This page runs the existing Philosophy RAG pipeline over Bertrand Russell's <em>A History of Western Philosophy</em>. Embeddings stay local (ONNX MiniLM); answer generation uses OpenRouter's free model router by default. No paid model fallback is configured.
+  </footer>
+</main>
+
+<script>
+(function () {
+  const state = {
+    running: false,
+    context: null,
+    guardrail: null,
+    modelMeta: null,
+    stagesDone: {},
+    refused: false,
+  };
+  const $ = (id) => document.getElementById(id);
+  const stageOrder = ['query', 'embedding', 'search', 'context', 'guardrail', 'prompt', 'generation', 'final'];
+  const stageLabels = {
+    query: 'User Query',
+    embedding: 'Query Embedding',
+    search: 'Vector Search in ChromaDB',
+    context: 'Retrieved Context',
+    guardrail: 'Retrieval Guardrail',
+    prompt: 'Prompt Construction',
+    generation: 'LLM Generation',
+    final: 'Final Answer and Citations',
+  };
+  const modelEl = $('model');
+  const questionEl = $('question');
+  const formEl = $('askForm');
+  const runBtn = $('runBtn');
+  const statusEl = $('liveStatus');
+  const errorBox = $('errorBox');
+  const errorText = $('errorText');
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+  function fmtMs(ms) {
+    if (ms == null || isNaN(Number(ms))) return '—';
+    const n = Number(ms);
+    return n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Math.round(n) + ' ms';
+  }
+  function fmtNum(v, digits) {
+    if (v == null || isNaN(Number(v))) return '—';
+    return Number(v).toFixed(digits == null ? 3 : digits);
+  }
+  function badge(status) {
+    const labels = {
+      pending: 'Pending', running: 'Running…', active: 'Running…', done: 'Completed',
+      passed: 'Passed', skipped: 'Skipped', error: 'Error', refused: 'Refused', failed: 'Failed'
+    };
+    return '<span class="badge ' + esc(status) + '">' + esc(labels[status] || status) + '</span>';
+  }
+  function setStage(stage, status) {
+    const card = $('stage-' + stage);
+    if (!card) return;
+    card.classList.remove('pending', 'active', 'done', 'passed', 'error', 'refused', 'skipped', 'running');
+    card.classList.add(status === 'running' ? 'active' : status);
+    const b = card.querySelector('.stage-head .badge');
+    if (b) b.outerHTML = badge(status);
+    const node = document.querySelector('.flow-node[data-node="' + stage + '"]');
+    if (node) {
+      node.classList.remove('done', 'active', 'passed', 'skipped', 'refused', 'error');
+      if (status === 'done' || status === 'passed') node.classList.add('done');
+      else if (status === 'refused') node.classList.add('refused');
+      else if (status === 'error') node.classList.add('error');
+      else if (status === 'skipped') node.classList.add('skipped');
+      else if (status === 'running' || status === 'active') node.classList.add('active');
+    }
+    if (status === 'done' || status === 'passed' || status === 'refused') state.stagesDone[stage] = true;
+  }
+  function resetStage(stage) {
+    const card = $('stage-' + stage);
+    if (!card) return;
+    card.classList.remove('active', 'done', 'passed', 'error', 'refused', 'skipped', 'running');
+    card.classList.add('pending');
+    const b = card.querySelector('.stage-head .badge');
+    if (b) b.outerHTML = badge('pending');
+    const node = document.querySelector('.flow-node[data-node="' + stage + '"]');
+    if (node) node.classList.remove('done', 'active', 'passed', 'skipped', 'refused', 'error');
+    const out = card.querySelector('.output');
+    if (out) out.innerHTML = '';
+  }
+  function resetAll() {
+    state.running = true;
+    state.context = null;
+    state.guardrail = null;
+    state.refused = false;
+    state.stagesDone = {};
+    stageOrder.forEach(resetStage);
+    $('errorBox').classList.add('hidden');
+    errorText.textContent = '';
+    statusEl.textContent = 'Starting the real pipeline…';
+  }
+  function markSkipped(stages) {
+    stages.forEach((s) => {
+      if (!state.stagesDone[s]) {
+        setStage(s, 'skipped');
+        const out = $('out-' + s);
+        if (out) out.innerHTML = '<div class="skip-note">Skipped because the pipeline stopped before this stage.</div>';
+      }
+    });
+  }
+  function showError(message, errorType, statusCode) {
+    errorText.textContent = message + (errorType ? '\nType: ' + errorType : '') + (statusCode ? ' · HTTP ' + statusCode : '');
+    errorBox.classList.remove('hidden');
+  }
+
+  async function loadModels() {
+    try {
+      const res = await fetch('/models');
+      const data = await res.json();
+      state.modelMeta = data;
+      const orModels = data.openrouter || [];
+      const ocodeModels = data.ocode || [];
+      const paranineModels = data.paranine || [];
+      const local = data.local || [];
+      let html = '';
+      if (orModels.length) {
+        html += '<optgroup label="OpenRouter — free models only">';
+        html += orModels.map((m) => {
+          const value = 'openrouter:' + m.id;
+          return '<option value="' + esc(value) + '">' + esc(m.name || m.id) + '</option>';
+        }).join('');
+        html += '</optgroup>';
+      }
+      if (ocodeModels.length) {
+        html += '<optgroup label="OpenCode — free models">';
+        html += ocodeModels.map((m) => {
+          const value = 'opencode:' + m.id;
+          return '<option value="' + esc(value) + '">' + esc(m.name || m.id) + '</option>';
+        }).join('');
+        html += '</optgroup>';
+      }
+      if (paranineModels.length) {
+        html += '<optgroup label="Paranine — sovereign API (paid)">';
+        html += paranineModels.map((m) => {
+          const value = 'paranine:' + m.id;
+          const price = m.pricing ? (' — $' + (m.pricing.input_per_million || '?') + '/M in') : '';
+          return '<option value="' + esc(value) + '">' + esc(m.name || m.id) + price + '</option>';
+        }).join('');
+        html += '</optgroup>';
+      }
+      if (local.length) {
+        html += '<optgroup label="Local Ollama — optional (not default; may hang)">';
+        html += local.map((m) => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('');
+        html += '</optgroup>';
+      }
+      modelEl.innerHTML = html || '<option value="openrouter:openrouter/free">openrouter/free — default</option>';
+      const saved = localStorage.getItem('rag-teaching-model');
+      if (saved && Array.from(modelEl.options).some((o) => o.value === saved)) {
+        modelEl.value = saved;
+      } else if (data.default && Array.from(modelEl.options).some((o) => o.value === data.default)) {
+        modelEl.value = data.default;
+      }
+      const banner = $('setupBanner');
+      if (!data.key_configured) {
+        banner.textContent = 'OPENROUTER_API_KEY is not set. Add your free OpenRouter API key to the .env file in the project folder and restart the local server. The page will never silently switch to a paid model or start local Ollama.';
+        banner.classList.remove('hidden');
+      } else if (data.error) {
+        banner.textContent = data.error;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+      const chips = $('statsChips');
+      const idx = data.index || {};
+      const items = [];
+      if (idx.count != null) items.push('Knowledge base: ' + idx.count.toLocaleString() + ' chunks (' + (idx.collection || 'russell_hwp') + ')');
+      if (idx.embedding_model) items.push('Embeddings: ' + idx.embedding_model + (idx.count != null ? '' : '') + ' (local ONNX)');
+      items.push('Answer API: OpenRouter free router, timeout ' + (data.timeout_s || 60) + ' s');
+      items.push('Guardrail threshold: distance ≤ ' + fmtNum(data.threshold, 2));
+      chips.innerHTML = items.map((t) => '<span class="chip">' + esc(t) + '</span>').join('');
+    } catch (err) {
+      modelEl.innerHTML = '<option value="openrouter:openrouter/free">openrouter/free — default</option>';
+      const banner = $('setupBanner');
+      banner.textContent = 'Could not load model list: ' + err.message;
+      banner.classList.remove('hidden');
+    }
+  }
+  modelEl.addEventListener('change', () => localStorage.setItem('rag-teaching-model', modelEl.value));
+
+  function renderQuery(d) {
+    $('out-query').innerHTML =
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">Actual question</span><span class="v">' + esc(d.text) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Length</span><span class="v">' + esc(d.chars) + ' characters · ' + esc(d.words) + ' words</span></div>' +
+      '<div class="meta-box"><span class="k">Requested top-k</span><span class="v">' + esc(d.top_k) + ' chunks</span></div>' +
+      '</div>';
+  }
+  function renderEmbedding(d) {
+    const preview = (d.vector_preview || []).map((x) => Number(x).toFixed(4)).join(', ');
+    $('out-embedding').innerHTML =
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">Embedding model</span><span class="v">' + esc(d.model) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Backend</span><span class="v">' + esc(d.backend === 'onnx' ? 'local ONNX (CPU)' : d.backend) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Dimensions</span><span class="v">' + esc(d.dimensions) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Embedding time</span><span class="v">' + esc(fmtMs(d.elapsed_ms)) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Vector norm</span><span class="v">' + esc(d.norm) + '</span></div>' +
+      '</div>' +
+      '<div class="small-note">Real query vector preview — ' + esc(d.preview_note) + ':</div>' +
+      '<code class="vector-code">[' + esc(preview) + (d.dimensions > (d.vector_preview || []).length ? ', … ]' : ']') + '</code>' +
+      '<div class="small-note">Each number is one coordinate of this question\'s meaning. Nearby vectors represent similar meanings; the full 384-number vector is used for search.</div>';
+  }
+  function renderSearch(d) {
+    const rows = (d.hits || []).map((h) =>
+      '<tr>' +
+      '<td><strong>[' + esc(h.n) + ']</strong> rank ' + esc(h.n) + '</td>' +
+      '<td><code>' + esc(h.id) + '</code></td>' +
+      '<td>' + esc(h.citation) + '</td>' +
+      '<td>' + fmtNum(h.distance, 3) + '</td>' +
+      '<td>' + fmtNum(h.similarity, 3) + '</td>' +
+      '<td class="preview">' + esc(h.preview) + (h.chars > (h.preview || '').length ? '…' : '') + '</td>' +
+      '</tr>'
+    ).join('');
+    $('out-search').innerHTML =
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">Collection</span><span class="v">' + esc(d.collection) + ' · ' + esc(d.collection_count) + ' vectors</span></div>' +
+      '<div class="meta-box"><span class="k">Retrieved</span><span class="v">top-' + esc(d.top_k) + ' → ' + esc(d.retrieved) + ' chunks</span></div>' +
+      '<div class="meta-box"><span class="k">Search time</span><span class="v">' + esc(fmtMs(d.elapsed_ms)) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Similarity metric</span><span class="v">' + esc(d.metric) + '</span></div>' +
+      '</div>' +
+      '<div class="table-scroll"><table class="hits"><thead><tr><th>Result</th><th>Chunk ID</th><th>Chapter &amp; pages</th><th>Cosine distance ↓ better</th><th>Cosine similarity ↑ better</th><th>Text preview</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="small-note">Lower distance (closer to 0) means the chunk vector is closer to the question vector. Rank 1 is the nearest passage, not necessarily a complete answer by itself.</div>';
+  }
+  function renderContext(d) {
+    const chunks = (d.chunks || []).map((c) =>
+      '<div class="passage-card" id="context-' + esc(c.n) + '">' +
+      '<div class="p-head">[' + esc(c.n) + '] ' + esc(c.citation) +
+      ' <span class="tag">chunk ' + esc(c.id) + '</span>' +
+      ' <span class="tag">' + esc(c.chapter) + '</span>' +
+      ' <span class="tag">' + esc(c.page_start === -1 ? 'front matter' : (c.page_start === c.page_end ? 'p. ' + c.page_start : 'pp. ' + c.page_start + '–' + c.page_end)) + '</span>' +
+      ' <span class="tag">' + esc(c.kind) + '</span></div>' +
+      '<pre class="passage-text">' + esc(c.text) + '</pre>' +
+      '</div>'
+    ).join('');
+    $('out-context').innerHTML =
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">Passages retrieved</span><span class="v">' + esc(d.chunk_count) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Total context</span><span class="v">' + esc(d.total_chars.toLocaleString()) + ' characters</span></div>' +
+      '</div>' +
+      '<div class="small-note">Original book text (quoted below) is passed to the LLM together with the metadata tags shown above. Nothing here is rewritten or invented.</div>' +
+      chunks;
+  }
+  function renderGuardrail(d) {
+    state.guardrail = d;
+    state.refused = !d.passed;
+    const cls = d.passed ? 'pass' : 'block';
+    const decisionText = d.passed
+      ? 'PASS — best distance ' + fmtNum(d.best_distance, 4) + ' ≤ ' + fmtNum(d.threshold, 2) + ' · continue to prompt construction and LLM generation.'
+      : 'REFUSE — best distance ' + fmtNum(d.best_distance, 4) + ' > ' + fmtNum(d.threshold, 2) + ' · the book does not appear to cover this question. The LLM is NOT called.';
+    $('out-guardrail').innerHTML =
+      '<div class="decision ' + cls + '">' + esc(decisionText) + '</div>' +
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">Best chunk distance</span><span class="v">' + fmtNum(d.best_distance, 4) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Best cosine similarity</span><span class="v">' + fmtNum(d.best_similarity, 4) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Threshold</span><span class="v">&gt; ' + esc(d.threshold) + ' refuses</span></div>' +
+      '<div class="meta-box"><span class="k">Decision</span><span class="v">' + esc(d.decision) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Best chunk</span><span class="v"><code>' + esc(d.best_chunk || '—') + '</code></span></div>' +
+      '</div>';
+    setStage('guardrail', d.passed ? 'passed' : 'refused');
+    if (!d.passed) {
+      markSkipped(['prompt', 'generation']);
+    }
+  }
+  function renderPrompt(d) {
+    if (d.status === 'skipped') {
+      $('out-prompt').innerHTML = '<div class="skip-note">' + esc(d.reason || 'Skipped.') + '</div>';
+      return;
+    }
+    const raw = 'SYSTEM MESSAGE:\n' + (d.system_prompt || '') + '\n\nUSER MESSAGE:\n' + (d.user_prompt || '');
+    $('out-prompt').innerHTML =
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">System instructions chars</span><span class="v">' + esc(d.system_chars) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Retrieved context chars</span><span class="v">' + esc(d.context_chars) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Question chars</span><span class="v">' + esc(d.question_chars) + '</span></div>' +
+      '</div>' +
+      '<div class="passage-card"><div class="p-head">1 · System instructions <span class="tag">rules + grounding + citation format</span></div><pre class="passage-text">' + esc(d.system_prompt) + '</pre></div>' +
+      '<div class="passage-card"><div class="p-head">2 · Retrieved context <span class="tag">numbered sources from ChromaDB</span></div><pre class="passage-text">' + esc(d.context) + '</pre></div>' +
+      '<div class="passage-card"><div class="p-head">3 · Student question</div><pre class="passage-text">' + esc(d.question) + '</pre></div>' +
+      '<details class="raw"><summary>Show the actual assembled messages sent to the LLM (no API keys or secrets included)</summary><pre class="raw-pre">' + esc(raw) + '</pre></details>';
+  }
+  function renderGeneration(d) {
+    if (d.status === 'skipped') {
+      $('out-generation').innerHTML = '<div class="skip-note">' + esc(d.reason || 'Skipped.') + '</div>';
+      return;
+    }
+    state.modelMeta = d;
+    if (d.status === 'running') {
+      $('out-generation').innerHTML =
+        '<div class="meta-grid">' +
+        '<div class="meta-box"><span class="k">Provider</span><span class="v">' + esc(d.provider) + '</span></div>' +
+        '<div class="meta-box"><span class="k">Model requested</span><span class="v">' + esc(d.model_requested || '—') + '</span></div>' +
+        '<div class="meta-box"><span class="k">Status</span><span class="v">Waiting for the API response…</span></div>' +
+        '</div>';
+      return;
+    }
+    if (d.status === 'error') {
+      $('out-generation').innerHTML =
+        '<div class="decision block">Generation failed: ' + esc(d.error) + '</div>' +
+        '<div class="meta-grid">' +
+        '<div class="meta-box"><span class="k">Provider</span><span class="v">' + esc(d.provider || '—') + '</span></div>' +
+        '<div class="meta-box"><span class="k">Model requested</span><span class="v">' + esc(d.model_requested || '—') + '</span></div>' +
+        '<div class="meta-box"><span class="k">Error type</span><span class="v">' + esc(d.error_type || '—') + '</span></div>' +
+        '<div class="meta-box"><span class="k">HTTP status</span><span class="v">' + esc(d.http_status == null ? '—' : d.http_status) + '</span></div>' +
+        '<div class="meta-box"><span class="k">Elapsed</span><span class="v">' + esc(fmtMs(d.elapsed_ms != null ? d.elapsed_ms : d.wall_ms)) + '</span></div>' +
+        '</div>' +
+        '<div class="small-note">No fallback model was started. The application only uses free OpenRouter models or the explicitly selected local option.</div>';
+      return;
+    }
+    const usage = d.usage || {};
+    const usageText = Object.keys(usage).length
+      ? Object.entries(usage).map(([k, v]) => k + ': ' + v).join(' · ')
+      : 'Not provided by the API response';
+    $('out-generation').innerHTML =
+      '<div class="meta-grid">' +
+      '<div class="meta-box"><span class="k">Provider</span><span class="v">' + esc(d.provider) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Model requested</span><span class="v">' + esc(d.model_requested || '—') + '</span></div>' +
+      '<div class="meta-box"><span class="k">Model returned by API</span><span class="v">' + esc(d.model_actual || d.model_requested || '—') + '</span></div>' +
+      '<div class="meta-box"><span class="k">Response time</span><span class="v">' + esc(fmtMs(d.elapsed_ms != null ? d.elapsed_ms : d.wall_ms)) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Token usage</span><span class="v">' + esc(usageText) + '</span></div>' +
+      '<div class="meta-box"><span class="k">Finish reason</span><span class="v">' + esc(d.finish_reason || '—') + '</span></div>' +
+      '</div>' +
+      '<div class="small-note">The model received the augmented prompt and returned the generated text shown in Stage 7. Internal reasoning is not displayed because it is not observable.</div>';
+  }
+  function formatAnswerWithCitations(text) {
+    const maxN = ((state.context && state.context.chunks) || []).length;
+    let html = esc(text);
+    html = html.replace(/\[(\d+)\]/g, (match, num) => {
+      const n = Number(num);
+      if (n < 1 || n > maxN) return match;
+      return '<button type="button" class="cite-link" data-cite="' + num + '" title="Jump to source [' + num + ']">[' + num + ']</button>';
+    });
+    return html;
+  }
+  function renderFinal(d) {
+    if (d.status === 'skipped') {
+      $('out-final').innerHTML = '<div class="skip-note">' + esc(d.reason || 'Skipped.') + '</div>';
+      return;
+    }
+    if (d.status === 'refused') {
+      $('out-final').innerHTML =
+        '<div class="final-answer">' + esc(d.text) + '</div>' +
+        '<div class="small-note">' + esc(d.citation_summary || 'No citations because no answer was generated.') + '</div>';
+      setStage('final', 'refused');
+      return;
+    }
+    const context = state.context || { chunks: [] };
+    const citedSet = new Set((d.cited || []).map(Number));
+    const chunks = context.chunks || [];
+    const sourceHtml = chunks.map((c) => {
+      const isCited = citedSet.has(Number(c.n));
+      return '<div class="passage-card source-card" id="source-' + esc(c.n) + '">' +
+        '<div class="p-head">[' + esc(c.n) + '] ' + esc(c.citation) +
+        ' <span class="tag ' + (isCited ? 'cited' : 'uncited') + '">' + (isCited ? 'cited in answer' : 'retrieved, not cited') + '</span>' +
+        ' <span class="tag">chunk ' + esc(c.id) + '</span></div>' +
+        '<pre class="passage-text">' + esc(c.text) + '</pre></div>';
+    }).join('');
+    const noSources = chunks.length ? '' : '<div class="small-note">No retrieved passages available to display.</div>';
+    const citeNote = d.model_refused
+      ? 'The model replied that the sources do not contain enough information to answer.'
+      : esc(d.citation_summary || '');
+    $('out-final').innerHTML =
+      '<div class="final-answer" id="finalAnswerText">' + formatAnswerWithCitations(d.text) + '</div>' +
+      '<div class="small-note">' + citeNote + '</div>' +
+      '<h3 class="sources-title">Retrieved sources and original passages</h3>' +
+      noSources + sourceHtml;
+    setStage('final', 'done');
+  }
+
+  function handleStage(msg) {
+    const stage = msg.stage;
+    const d = msg.data || {};
+    if (stage === 'guardrail') {
+      renderGuardrail(d);
+      return;
+    }
+    if (stage === 'generation') {
+      if (d.status === 'running') {
+        setStage('generation', 'running');
+        renderGeneration(d);
+        statusEl.textContent = 'Stage 6 — waiting for ' + (d.provider || 'the LLM') + ' to generate the answer…';
+        return;
+      }
+      if (d.status === 'error') {
+        setStage('generation', 'error');
+        renderGeneration(d);
+        markSkipped(['final']);
+        return;
+      }
+      if (d.status === 'skipped') {
+        renderGeneration(d);
+        return;
+      }
+      setStage('generation', 'done');
+      renderGeneration(d);
+      return;
+    }
+    if (stage === 'final') {
+      setStage('final', d.status === 'refused' ? 'refused' : 'done');
+      renderFinal(d);
+      return;
+    }
+    if (stage === 'context') state.context = d;
+    if (stage === 'search') renderSearch(d);
+    if (stage === 'query') renderQuery(d);
+    if (stage === 'embedding') renderEmbedding(d);
+    if (stage === 'context') renderContext(d);
+    if (stage === 'prompt') renderPrompt(d);
+    if (d.status === 'skipped') {
+      setStage(stage, 'skipped');
+    } else {
+      setStage(stage, 'done');
+    }
+    statusEl.textContent = 'Completed stage: ' + (stageLabels[stage] || stage);
+  }
+
+  function handleEvent(msg) {
+    if (!msg || !msg.event) return;
+    if (msg.event === 'start') {
+      statusEl.textContent = 'Running the real RAG pipeline…';
+      return;
+    }
+    if (msg.event === 'stage') {
+      handleStage(msg);
+      return;
+    }
+    if (msg.event === 'error') {
+      showError(msg.error || 'Pipeline error', msg.error_type, msg.status);
+      // Mark the stage that was currently running (or the next pending one) as error.
+      const running = stageOrder.find((s) => {
+        const c = $('stage-' + s);
+        return c && c.classList.contains('active');
+      });
+      if (running) setStage(running, 'error');
+      else {
+        const firstPending = stageOrder.find((s) => {
+          const c = $('stage-' + s);
+          return c && c.classList.contains('pending');
+        });
+        if (firstPending) setStage(firstPending, 'error');
+      }
+      const afterError = stageOrder.filter((s) => {
+        const c = $('stage-' + s);
+        return c && c.classList.contains('pending');
+      });
+      markSkipped(afterError);
+      statusEl.textContent = 'Pipeline stopped with an error.';
+      return;
+    }
+    if (msg.event === 'done') {
+      state.running = false;
+      runBtn.disabled = false;
+      if (msg.refused) {
+        statusEl.textContent = 'Done in ' + Number(msg.elapsed_s || 0).toFixed(2) + ' s — refused by the retrieval guardrail; no LLM call was made.';
+        markSkipped(['prompt', 'generation']);
+      } else {
+        statusEl.textContent = 'Done in ' + Number(msg.elapsed_s || 0).toFixed(2) + ' s — answer generated by ' + (msg.provider || 'LLM') + ' (' + (msg.model || 'model') + ') with citations.';
+      }
+    }
+  }
+
+  async function runQuestion(question) {
+    if (state.running) return;
+    const trimmed = question.trim();
+    if (!trimmed) {
+      questionEl.focus();
+      return;
+    }
+    resetAll();
+    runBtn.disabled = true;
+    statusEl.textContent = 'Stage 1 — sending the student query into the pipeline…';
+    const body = JSON.stringify({ question: trimmed, model: modelEl.value, stream: true });
+    try {
+      const res = await fetch('/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/x-ndjson' },
+        body: body
+      });
+      if (!res.ok) {
+        let detail = 'HTTP ' + res.status;
+        try {
+          const data = await res.json();
+          detail = data.error || detail;
+          showError(detail, data.error_type, res.status);
+        } catch (_) {
+          showError(detail, 'http_error', res.status);
+        }
+        statusEl.textContent = 'Request failed before the pipeline could start.';
+        state.running = false;
+        runBtn.disabled = false;
+        return;
+      }
+      if (!res.body) throw new Error('Streaming response body is not available in this browser.');
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let sawDone = false;
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, idx).trim();
+          buffer = buffer.slice(idx + 1);
+          if (!line) continue;
+          let msg;
+          try { msg = JSON.parse(line); } catch (_) { continue; }
+          if (msg.event === 'done') sawDone = true;
+          handleEvent(msg);
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        try {
+          const msg = JSON.parse(buffer.trim());
+          if (msg.event === 'done') sawDone = true;
+          handleEvent(msg);
+        } catch (_) {}
+      }
+      if (!sawDone) {
+        state.running = false;
+        runBtn.disabled = false;
+      }
+    } catch (err) {
+      showError(err.message || String(err), 'network_error');
+      statusEl.textContent = 'Could not complete the request.';
+      state.running = false;
+      runBtn.disabled = false;
+    } finally {
+      if (!state.running) runBtn.disabled = false;
+    }
+  }
+
+  formEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    runQuestion(questionEl.value);
+  });
+  document.querySelectorAll('button.example').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      questionEl.value = btn.dataset.q || '';
+      if (!state.running) runQuestion(questionEl.value);
+    });
+  });
+  document.addEventListener('click', (e) => {
+    const citeBtn = e.target.closest('button.cite-link');
+    if (!citeBtn) return;
+    const n = citeBtn.dataset.cite;
+    const target = document.getElementById('source-' + n);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.add('highlight');
+      setTimeout(() => target.classList.remove('highlight'), 1800);
+    }
+  });
+  loadModels();
+  loadSettings();
+
+  // ---- Settings ----
+  const settingsBtn = $('settingsBtn');
+  const settingsPanel = $('settingsPanel');
+  const settingsForm = $('settingsForm');
+  const settingsFields = $('settingsFields');
+  const saveSettingsBtn = $('saveSettingsBtn');
+  const resetSettingsBtn = $('resetSettingsBtn');
+  const settingsSaveMsg = $('settingsSaveMsg');
+
+  settingsBtn.addEventListener('click', () => {
+    const hidden = settingsPanel.classList.contains('hidden');
+    settingsPanel.classList.toggle('hidden', !hidden);
+    if (!hidden) loadSettings();
+  });
+
+  async function loadSettings() {
+    try {
+      const res = await fetch('/settings');
+      const data = await res.json();
+      settingsFields.innerHTML = '';
+      for (const s of data.settings) {
+        const row = document.createElement('div');
+        row.className = 'settings-row';
+        row.innerHTML =
+          '<div>' +
+          '<div class="settings-key">' + esc(s.key) + '</div>' +
+          '<div style="font-size:.8rem; color:var(--muted); margin-top:.1rem;">' + esc(s.label) + '</div>' +
+          '</div>' +
+          '<div>' +
+          (s.type === 'select'
+            ? '<select name="' + esc(s.key) + '">' + (s.options || []).map(opt =>
+              '<option value="' + esc(opt) + '" ' + (opt === s.value ? 'selected' : '') + '>' + esc(opt) + '</option>'
+            ).join('') + '</select>'
+            : '<input type="text" name="' + esc(s.key) + '" value="' + esc(s.value) + '" placeholder="' + (s.type === 'number' ? 'number' : '') + '">') +
+          '</div>';
+        settingsFields.appendChild(row);
+      }
+      settingsSaveMsg.textContent = '';
+    } catch (err) {
+      showError('Could not load settings: ' + err.message, 'network_error');
+    }
+  }
+
+  saveSettingsBtn.addEventListener('click', async () => {
+    const formData = new FormData(settingsForm);
+    const payload = {};
+    for (const [key, value] of formData.entries()) {
+      if (value !== '') payload[key] = value;
+    }
+    try {
+      const res = await fetch('/settings', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Save failed');
+      settingsSaveMsg.textContent = 'Saved! ' + (data.message || '');
+      setTimeout(() => { settingsSaveMsg.textContent = ''; }, 4000);
+    } catch (err) {
+      showError('Could not save settings: ' + err.message, 'network_error');
+    }
+  });
+
+  const restartServerBtn = $('restartServerBtn');
+  const restartMsg = $('restartMsg');
+  restartServerBtn.addEventListener('click', async () => {
+    restartMsg.classList.remove('hidden');
+    restartMsg.textContent = 'Restarting server... please wait 3 seconds, then refresh this page.';
+    restartServerBtn.disabled = true;
+    try {
+      await fetch('/restart', { method: 'POST' });
+    } catch (err) {
+      // Expected: connection drops during restart
+    }
+    // Poll until server is back
+    let attempts = 0;
+    const poll = async () => {
+      attempts++;
+      if (attempts > 15) {
+        restartMsg.textContent = 'Server may not have restarted. Please refresh manually.';
+        restartServerBtn.disabled = false;
+        return;
+      }
+      try {
+        const res = await fetch('/health', { cache: 'no-store' });
+        if (res.ok) {
+          restartMsg.textContent = 'Server restarted! Refreshing...';
+          setTimeout(() => location.reload(), 800);
+          return;
+        }
+      } catch (err) { /* still restarting */ }
+      setTimeout(poll, 1000);
+    };
+    setTimeout(poll, 2000);
+  });
+
+  resetSettingsBtn.addEventListener('click', () => {
+    loadSettings();
+    settingsSaveMsg.textContent = '';
+  });
+})();
+</script>
+</body>
+</html>

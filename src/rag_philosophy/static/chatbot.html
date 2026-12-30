@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-turn RAG Chatbot — Philosophy Teaching Demo</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --text: #1c2430;
+    --muted: #627084;
+    --border: #dce2ec;
+    --accent: #3156d3;
+    --accent-soft: #eaf0ff;
+    --good: #157347;
+    --good-soft: #e7f5ee;
+    --warn: #9a5b00;
+    --warn-soft: #fff4dd;
+    --bad: #b42318;
+    --bad-soft: #fdecea;
+    --skip: #6b7280;
+    --skip-soft: #eef0f4;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c;
+      --card: #1a2029;
+      --text: #e9edf4;
+      --muted: #9aa7b8;
+      --border: #2c3644;
+      --accent: #8aa8ff;
+      --accent-soft: #1d2a4a;
+      --good: #75d6a4;
+      --good-soft: #163326;
+      --warn: #ffc66d;
+      --warn-soft: #3a2c12;
+      --bad: #ff8f85;
+      --bad-soft: #3c1d1c;
+      --skip: #aab2c0;
+      --skip-soft: #262d38;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+  header.top { padding: .5rem 0 .8rem; }
+  .eyebrow { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: clamp(1.45rem, 3.2vw, 2.05rem); line-height: 1.18; margin: .35rem 0 .5rem; }
+  .lead { margin: 0; color: var(--muted); max-width: 860px; }
+  .nav-links { margin-bottom: .55rem; }
+  .nav-links a { font-size: .86rem; color: var(--accent); text-decoration: underline; margin-right: 1rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .8rem; }
+  .chip { font-size: .78rem; color: var(--muted); background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: .24rem .62rem; }
+  .chip.memory { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .banner { margin: .9rem 0; padding: .75rem .9rem; border-radius: 10px; border: 1px solid var(--border); background: var(--warn-soft); color: var(--warn); font-size: .9rem; }
+  .banner.hidden, .hidden { display: none !important; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: .9rem 1rem; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+  .controls { display: grid; grid-template-columns: minmax(220px, 320px) 1fr auto; gap: .6rem; align-items: end; }
+  label.field-label { display: block; font-size: .76rem; color: var(--muted); margin-bottom: .2rem; }
+  select, input[type=text], button { font: inherit; }
+  select, input[type=text] {
+    width: 100%; padding: .62rem .7rem; border: 1px solid var(--border);
+    border-radius: 9px; background: var(--bg); color: var(--text);
+  }
+  input[type=text]:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .controls-note { font-size: .8rem; color: var(--muted); align-self: center; }
+  button.primary {
+    padding: .62rem 1.05rem; border: 0; border-radius: 9px; background: var(--accent);
+    color: #fff; font-weight: 650; cursor: pointer; white-space: nowrap;
+  }
+  @media (prefers-color-scheme: dark) { button.primary { color: #0f1420; } }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  button.ghost {
+    padding: .58rem .85rem; border: 1px solid var(--border); border-radius: 9px;
+    background: var(--bg); color: var(--text); cursor: pointer; font-weight: 600; font-size: .86rem;
+  }
+  button.ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .examples { margin-top: .75rem; display: flex; flex-direction: column; gap: .4rem; }
+  .example-row { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .example-row .row-label { font-size: .78rem; color: var(--muted); min-width: 92px; }
+  button.example {
+    border: 1px solid var(--border); background: var(--bg); color: var(--text);
+    border-radius: 999px; padding: .26rem .62rem; font-size: .8rem; cursor: pointer;
+  }
+  button.example:hover { border-color: var(--accent); color: var(--accent); }
+  button.example.followup { border-style: dashed; }
+  .live-status { min-height: 1.3rem; margin: .65rem .1rem .25rem; font-size: .88rem; color: var(--muted); }
+
+  .chat-log { display: flex; flex-direction: column; gap: .75rem; margin-top: .35rem; }
+  .msg { display: flex; flex-direction: column; max-width: 92%; }
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.assistant { align-self: flex-start; align-items: flex-start; }
+  .msg-role { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 .25rem .15rem; }
+  .bubble {
+    border: 1px solid var(--border); border-radius: 14px; padding: .65rem .85rem;
+    background: var(--card); overflow-wrap: anywhere;
+  }
+  .msg.user .bubble {
+    background: var(--accent); border-color: var(--accent); color: #fff; border-bottom-right-radius: 4px;
+    white-space: pre-wrap;
+  }
+  @media (prefers-color-scheme: dark) { .msg.user .bubble { color: #0f1420; } }
+  .msg.assistant .bubble { border-bottom-left-radius: 4px; width: 100%; }
+  .msg.assistant.refused .bubble { border-color: var(--bad); }
+  .answer-text { white-space: pre-wrap; margin: .25rem 0 .35rem; font-size: .97rem; }
+  .msg-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+  .pill { font-size: .7rem; border-radius: 999px; padding: .1rem .5rem; background: var(--skip-soft); color: var(--skip); border: 1px solid var(--border); }
+  .pill.pass { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+  .pill.block { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
+  .pill.memory { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .small-note { color: var(--muted); font-size: .8rem; margin: .35rem 0 0; }
+  details.sources { margin-top: .55rem; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); }
+  details.sources summary { cursor: pointer; padding: .42rem .55rem; font-size: .82rem; font-weight: 600; color: var(--muted); }
+  .sources-inner { padding: .1rem .55rem .55rem; }
+  .passage-card { border: 1px solid var(--border); border-radius: 9px; padding: .5rem .6rem; margin: .4rem 0; background: var(--card); }
+  .passage-card .p-head { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .25rem; font-size: .79rem; font-weight: 650; }
+  .passage-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .81rem; margin: 0; font-family: inherit; }
+  .tag { font-size: .68rem; font-weight: 600; color: var(--muted); background: var(--skip-soft); border-radius: 6px; padding: .04rem .38rem; }
+  .tag.cited { color: var(--good); background: var(--good-soft); }
+  .tag.uncited { color: var(--muted); background: var(--skip-soft); }
+  details.context-box { margin-top: .55rem; border: 1px solid var(--accent); border-radius: 9px; background: var(--accent-soft); }
+  details.context-box summary { cursor: pointer; padding: .45rem .6rem; font-size: .83rem; font-weight: 650; color: var(--accent); }
+  .context-inner { padding: .15rem .6rem .6rem; }
+  .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: .4rem; margin: .4rem 0 .55rem; }
+  .meta-box { border: 1px solid var(--border); border-radius: 8px; padding: .4rem .5rem; background: var(--card); min-width: 0; }
+  .meta-box .k { display: block; font-size: .66rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .meta-box .v { font-weight: 650; font-size: .84rem; overflow-wrap: anywhere; }
+  pre.context-pre { margin: 0; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--card); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .77rem; max-height: 420px; overflow-y: auto; }
+  .highlight { box-shadow: 0 0 0 3px var(--accent); }
+  button.cite-link {
+    display: inline; border: 0; padding: 0 .1rem; margin: 0; background: transparent;
+    color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline;
+  }
+  .typing .bubble { color: var(--muted); font-style: italic; }
+  .error-bubble {
+    margin: .4rem 0; padding: .7rem .85rem; border-radius: 10px; border: 1px solid var(--bad);
+    background: var(--bad-soft); color: var(--bad); white-space: pre-wrap; font-size: .88rem;
+  }
+  .error-bubble strong { display: block; margin-bottom: .15rem; }
+  .composer {
+    position: sticky; bottom: 0; margin-top: 1rem; padding: .75rem 0 .25rem; background: var(--bg);
+  }
+  form.chat-form { display: grid; grid-template-columns: 1fr auto; gap: .55rem; align-items: stretch; }
+  form.chat-form input[type=text] { background: var(--card); padding: .72rem .85rem; }
+  .composer-note { font-size: .77rem; color: var(--muted); margin-top: .35rem; }
+  code, .mono { font-family: var(--mono); font-size: .86em; }
+  footer { margin-top: 1.5rem; color: var(--muted); font-size: .82rem; }
+  @media (max-width: 760px) {
+    .controls { grid-template-columns: 1fr; }
+    .msg { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="nav-links">
+      <a href="/">← Full RAG pipeline walkthrough</a>
+      <a href="/compare">⚖️ Compare: model alone vs. model + document</a>
+    </div>
+    <div class="eyebrow">Multi-turn RAG Chatbot</div>
+    <h1>Chat with your document — it remembers the conversation</h1>
+    <p class="lead">Ask a question, then ask follow-ups line by line. Every turn retrieves fresh passages from Bertrand Russell's <em>A History of Western Philosophy</em>, and the previous questions and answers are sent along so the model understands references like “it”, “he”, or “that one”. Follow-up questions also reuse the previous question for vector search. The distance guardrail is <strong>disabled in this chatbot</strong> so follow-up questions are never blocked; retrieval distance is still displayed for transparency. Under every assistant answer, expand <strong>“🔍 Complete context window sent to the model”</strong> to see the exact text the model received.</p>
+    <div class="chips">
+      <span class="chip">Embeddings local: ONNX MiniLM (384 dims)</span>
+      <span class="chip">Vector store: ChromaDB</span>
+      <span class="chip memory" id="memoryChip">Memory: new conversation</span>
+    </div>
+  </header>
+
+  <div id="setupBanner" class="banner hidden" role="status"></div>
+
+  <section class="panel" aria-label="Chat controls">
+    <div class="controls">
+      <div>
+        <label class="field-label" for="model">Answering model</label>
+        <select id="model" title="Choose a model provider"></select>
+      </div>
+      <div class="controls-note">
+        The conversation history is kept in this browser and sent on every question.
+        The server is stateless — no chat log is stored on disk.
+      </div>
+      <div>
+        <button id="clearBtn" class="ghost" type="button">Clear conversation</button>
+      </div>
+    </div>
+    <div class="examples">
+      <div class="example-row">
+        <span class="row-label">Start with:</span>
+        <button class="example" type="button" data-q="What is Kant's categorical imperative?">Kant's categorical imperative</button>
+        <button class="example" type="button" data-q="What is Plato's theory of Forms?">Plato's theory of Forms</button>
+        <button class="example" type="button" data-q="Why did Socrates refuse to escape from prison?">Socrates' refusal to escape</button>
+        <button class="example" type="button" data-q="What is logical atomism?">Logical atomism</button>
+      </div>
+      <div class="example-row">
+        <span class="row-label">Then follow up:</span>
+        <button class="example followup" type="button" data-q="Can you give an example of that?">Can you give an example of that?</button>
+        <button class="example followup" type="button" data-q="Tell me more about it.">Tell me more about it.</button>
+        <button class="example followup" type="button" data-q="Why did he think that?">Why did he think that?</button>
+        <button class="example followup" type="button" data-q="How does that connect to his ethics?">How does that connect to his ethics?</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="liveStatus" class="live-status" aria-live="polite"></div>
+
+  <div class="chat-log" id="chatLog" aria-live="polite"></div>
+
+  <div class="composer">
+    <form id="chatForm" class="chat-form">
+      <input id="question" type="text" maxlength="1000" autocomplete="off" placeholder="Ask about the book, then ask a follow-up…" autofocus>
+      <button id="sendBtn" class="primary" type="submit">Send</button>
+    </form>
+    <div class="composer-note">Up to 8 previous messages (4 exchanges) are sent with each question. The distance guardrail is disabled in this chatbot: the model always receives the retrieved passages, even if their distance is above 0.45. Citations still show which passages support the answer.</div>
+  </div>
+
+  <footer>
+    Multi-turn RAG chatbot over Bertrand Russell's <em>A History of Western Philosophy</em>. Conversation memory is client-side and included in the grounded prompt; every factual claim still needs a numbered citation from the retrieved passages.
+  </footer>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const STORAGE_KEY = 'rag-chat-history-v1';
+  const MAX_SENT_HISTORY = 8;
+  const modelEl = $('model');
+  const questionEl = $('question');
+  const formEl = $('chatForm');
+  const sendBtn = $('sendBtn');
+  const clearBtn = $('clearBtn');
+  const chatLog = $('chatLog');
+  const statusEl = $('liveStatus');
+  const state = { messages: [], running: false };
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+  function fmtMs(ms) {
+    if (ms == null || isNaN(Number(ms))) return '—';
+    const n = Number(ms);
+    return n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Math.round(n) + ' ms';
+  }
+  function fmtNum(v, digits) {
+    if (v == null || isNaN(Number(v))) return '—';
+    return Number(v).toFixed(digits == null ? 3 : digits);
+  }
+  function fmtUsage(usage) {
+    const u = usage || {};
+    if (!Object.keys(u).length) return 'tokens n/a';
+    const parts = [];
+    if (u.prompt_tokens != null) parts.push('prompt ' + u.prompt_tokens);
+    if (u.completion_tokens != null) parts.push('completion ' + u.completion_tokens);
+    if (u.total_tokens != null) parts.push('total ' + u.total_tokens);
+    return parts.length ? parts.join(' · ') + ' tokens' : '';
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.messages.slice(-60)));
+    } catch (_) {}
+  }
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const data = JSON.parse(raw);
+      return Array.isArray(data) ? data.filter((m) => m && (m.role === 'user' || m.role === 'assistant')) : [];
+    } catch (_) { return []; }
+  }
+  function updateMemoryChip() {
+    const n = state.messages.length;
+    const pairs = state.messages.filter((m) => m.role === 'assistant').length;
+    $('memoryChip').textContent = n
+      ? 'Memory: ' + n + ' message' + (n === 1 ? '' : 's') + ' (' + pairs + ' Q&A pair' + (pairs === 1 ? '' : 's') + ') remembered'
+      : 'Memory: new conversation';
+  }
+
+  async function loadModels() {
+    try {
+      const res = await fetch('/models');
+      const data = await res.json();
+      const orModels = data.openrouter || [];
+      const ocodeModels = data.ocode || [];
+      const paranineModels = data.paranine || [];
+      const local = data.local || [];
+      let html = '';
+      if (orModels.length) {
+        html += '<optgroup label="OpenRouter — free models only">';
+        html += orModels.map((m) => '<option value="' + esc('openrouter:' + m.id) + '">' + esc(m.name || m.id) + '</option>').join('');
+        html += '</optgroup>';
+      }
+      if (ocodeModels.length) {
+        html += '<optgroup label="OpenCode — free models">';
+        html += ocodeModels.map((m) => '<option value="' + esc('opencode:' + m.id) + '">' + esc(m.name || m.id) + '</option>').join('');
+        html += '</optgroup>';
+      }
+      if (paranineModels.length) {
+        html += '<optgroup label="Paranine — sovereign API (paid)">';
+        html += paranineModels.map((m) => {
+          const price = m.pricing ? (' — $' + (m.pricing.input_per_token || m.pricing.input_per_million || '?') + '/M in') : '';
+          return '<option value="' + esc('paranine:' + m.id) + '">' + esc(m.name || m.id) + price + '</option>';
+        }).join('');
+        html += '</optgroup>';
+      }
+      if (local.length) {
+        html += '<optgroup label="Local Ollama — optional (not default; may hang)">';
+        html += local.map((m) => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('');
+        html += '</optgroup>';
+      }
+      modelEl.innerHTML = html || '<option value="opencode:beam-contributor">beam-contributor — default</option>';
+      const saved = localStorage.getItem('rag-teaching-model');
+      if (saved && Array.from(modelEl.options).some((o) => o.value === saved)) {
+        modelEl.value = saved;
+      } else if (data.default && Array.from(modelEl.options).some((o) => o.value === data.default)) {
+        modelEl.value = data.default;
+      }
+      const banner = $('setupBanner');
+      if (data.error) {
+        banner.textContent = data.error;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    } catch (err) {
+      modelEl.innerHTML = '<option value="opencode:beam-contributor">beam-contributor — default</option>';
+      const banner = $('setupBanner');
+      banner.textContent = 'Could not load model list: ' + err.message;
+      banner.classList.remove('hidden');
+    }
+  }
+  modelEl.addEventListener('change', () => localStorage.setItem('rag-teaching-model', modelEl.value));
+
+  function formatAnswerWithCitations(msgIdx, text, chunks) {
+    const maxN = (chunks || []).length;
+    let html = esc(text);
+    html = html.replace(/\[(\d+)\]/g, (match, num) => {
+      const n = Number(num);
+      if (n < 1 || n > maxN) return match;
+      return '<button type="button" class="cite-link" data-msg="' + msgIdx + '" data-cite="' + n + '" title="Jump to source [' + n + ']">[' + num + ']</button>';
+    });
+    return html;
+  }
+
+  function welcomeHtml() {
+    return '<div class="msg assistant"><div class="bubble">' +
+      '<div class="answer-text">Hi! Ask a question about Russell\'s <em>A History of Western Philosophy</em>. Then ask a follow-up like “Can you give an example of that?” — I will remember the previous question and answer and use them to understand what you mean.</div>' +
+      '<div class="small-note">Try one of the example buttons above, or type your own question below.</div>' +
+      '</div></div>';
+  }
+
+  function renderContextWindow(msg) {
+    const p = msg.prompt;
+    if (!p || (!p.system_prompt && !p.user_prompt)) {
+      return '<div class="small-note">Context window was not recorded for this message (clear the conversation and ask again to inspect it).</div>';
+    }
+    const sysChars = Number(p.system_chars || 0);
+    const ctxChars = Number(p.context_chars || 0);
+    const histChars = Number(p.history_chars || 0);
+    const qChars = Number(p.question_chars || 0);
+    const total = sysChars + ctxChars + histChars + qChars;
+    const approxTokens = Math.round(total / 4);
+    const raw = '===== SYSTEM MESSAGE =====\n' + (p.system_prompt || '') +
+      '\n\n===== USER MESSAGE =====\n' + (p.user_prompt || '');
+    const box = (k, v) => '<div class="meta-box"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>';
+    return '<details class="context-box"><summary>🔍 Complete context window sent to the model (' +
+      total.toLocaleString() + ' chars, ~' + approxTokens.toLocaleString() + ' tokens estimated)</summary>' +
+      '<div class="context-inner">' +
+      '<div class="meta-grid">' +
+      box('System prompt', sysChars.toLocaleString() + ' chars') +
+      box('Retrieved context', ctxChars.toLocaleString() + ' chars') +
+      box('Conversation history', histChars.toLocaleString() + ' chars') +
+      box('Question', qChars.toLocaleString() + ' chars') +
+      box('Total context', total.toLocaleString() + ' chars (~' + approxTokens.toLocaleString() + ' tokens)') +
+      box('History messages', String(msg.history_used != null ? msg.history_used : 0)) +
+      '</div>' +
+      '<div class="small-note">This is the exact text sent as the system + user messages to the LLM on this turn: rules, all retrieved passages, remembered conversation, and the question.</div>' +
+      '<pre class="context-pre">' + esc(raw) + '</pre>' +
+      '</div></details>';
+  }
+
+  function renderMessage(msg, idx) {
+    if (msg.role === 'user') {
+      return '<div class="msg user" data-idx="' + idx + '">' +
+        '<div class="msg-role">You</div>' +
+        '<div class="bubble">' + esc(msg.text) + '</div>' +
+        '</div>';
+    }
+    const refused = !!msg.refused;
+    const chunks = msg.sources || [];
+    const citedSet = new Set((msg.cited || []).map(Number));
+    const guardrail = msg.guardrail || {};
+    const pills = [];
+    const guardrailOff = guardrail.enabled === false;
+    if (guardrailOff) {
+      const over = guardrail.distance != null && guardrail.threshold != null && guardrail.distance > guardrail.threshold;
+      pills.push('<span class="pill">Guardrail OFF · distance ' + fmtNum(guardrail.distance, 4) +
+        (over ? ' &gt; ' : ' ≤ ') + fmtNum(guardrail.threshold, 2) + ' · not blocked</span>');
+    } else if (guardrail.passed === false) {
+      pills.push('<span class="pill block">Guardrail REFUSE · distance ' + fmtNum(guardrail.distance, 4) + ' &gt; ' + fmtNum(guardrail.threshold, 2) + '</span>');
+    } else if (guardrail.passed === true) {
+      pills.push('<span class="pill pass">Guardrail PASS · distance ' + fmtNum(guardrail.distance, 4) + ' ≤ ' + fmtNum(guardrail.threshold, 2) + '</span>');
+    }
+    if (msg.provider) pills.push('<span class="pill">' + esc(msg.provider) + ' · ' + esc(msg.model || '') + '</span>');
+    if (msg.elapsed_s != null) pills.push('<span class="pill">' + esc(fmtMs(Number(msg.elapsed_s) * 1000)) + '</span>');
+    if (msg.usage_text) pills.push('<span class="pill">' + esc(msg.usage_text) + '</span>');
+    if (msg.history_used != null) pills.push('<span class="pill memory">memory: ' + esc(msg.history_used) + ' previous message' + (msg.history_used === 1 ? '' : 's') + '</span>');
+    if (msg.followup_search) pills.push('<span class="pill memory">follow-up search used previous question</span>');
+
+    let extra = '';
+    if (refused) {
+      extra = '<div class="small-note">The guardrail blocked generation before any LLM call. The previous conversation is not enough to override the book-coverage rule.</div>';
+    } else {
+      const sourcesHtml = chunks.map((c) => {
+        const isCited = citedSet.has(Number(c.n));
+        return '<div class="passage-card" id="source-' + idx + '-' + esc(c.n) + '">' +
+          '<div class="p-head">[' + esc(c.n) + '] ' + esc(c.citation) +
+          ' <span class="tag ' + (isCited ? 'cited' : 'uncited') + '">' + (isCited ? 'cited in answer' : 'retrieved, not cited') + '</span>' +
+          ' <span class="tag">chunk ' + esc(c.id) + '</span></div>' +
+          '<pre class="passage-text">' + esc(c.text) + '</pre></div>';
+      }).join('');
+      const citeSummary = msg.model_refused
+        ? 'The model replied that the sources do not contain enough information to answer.'
+        : (msg.citation_summary || '');
+      extra = '<div class="small-note">' + esc(citeSummary) + '</div>' +
+        renderContextWindow(msg) +
+        '<details class="sources"><summary>Retrieved book sources (' + chunks.length + ' chunks' + (msg.cited && msg.cited.length ? ' · ' + msg.cited.length + ' cited' : '') + ') — click to expand</summary>' +
+        '<div class="sources-inner">' + (sourcesHtml || '<div class="small-note">No retrieved passages.</div>') + '</div></details>';
+    }
+    return '<div class="msg assistant' + (refused ? ' refused' : '') + '" data-idx="' + idx + '">' +
+      '<div class="msg-role">Assistant</div>' +
+      '<div class="bubble">' +
+      '<div class="answer-text">' + formatAnswerWithCitations(idx, msg.text || '', refused ? [] : chunks) + '</div>' +
+      '<div class="msg-meta">' + pills.join('') + '</div>' +
+      extra +
+      '</div></div>';
+  }
+
+  function renderAll() {
+    if (!state.messages.length) {
+      chatLog.innerHTML = welcomeHtml();
+    } else {
+      chatLog.innerHTML = state.messages.map((m, i) => renderMessage(m, i)).join('');
+    }
+    updateMemoryChip();
+  }
+  function appendMessageDom(msg) {
+    const idx = msg.idx;
+    if (!chatLog.querySelector('.msg[data-idx]')) chatLog.innerHTML = '';
+    chatLog.insertAdjacentHTML('beforeend', renderMessage(msg, idx));
+    updateMemoryChip();
+    const last = chatLog.lastElementChild;
+    if (last) last.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+  function appendTyping() {
+    chatLog.insertAdjacentHTML('beforeend',
+      '<div class="msg assistant typing" id="typingBubble"><div class="msg-role">Assistant</div>' +
+      '<div class="bubble">Searching the book, checking the guardrail, and generating an answer…</div></div>');
+    const el = $('typingBubble');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+  function removeTyping() {
+    const el = $('typingBubble');
+    if (el) el.remove();
+  }
+  function appendErrorDom(message) {
+    chatLog.insertAdjacentHTML('beforeend',
+      '<div class="error-bubble"><strong>Chat request failed</strong>' + esc(message) + '</div>');
+    const last = chatLog.lastElementChild;
+    if (last) last.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+
+  function buildHistoryPayload() {
+    return state.messages
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.text || '').trim())
+      .slice(-MAX_SENT_HISTORY)
+      .map((m) => ({ role: m.role, content: m.text }));
+  }
+
+  async function sendQuestion(rawQuestion) {
+    if (state.running) return;
+    const question = (rawQuestion || '').trim();
+    if (!question) { questionEl.focus(); return; }
+    const history = buildHistoryPayload();
+    const model = modelEl.value;
+    state.running = true;
+    sendBtn.disabled = true;
+    questionEl.disabled = true;
+    statusEl.textContent = history.length
+      ? 'Sending your question with ' + history.length + ' previous message' + (history.length === 1 ? '' : 's') + ' of conversation memory…'
+      : 'Starting a new conversation…';
+
+    const userMsg = { role: 'user', text: question };
+    const userIdx = state.messages.length;
+    state.messages.push(userMsg);
+    appendMessageDom(Object.assign({ idx: userIdx }, userMsg));
+    questionEl.value = '';
+    appendTyping();
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: question, model: model, history: history })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (_) {}
+      removeTyping();
+      if (!res.ok) {
+        state.messages.pop(); // do not store a failed turn in memory
+        saveState();
+        appendErrorDom((data.error || ('HTTP ' + res.status)) +
+          (data.error_type ? '\nType: ' + data.error_type : '') +
+          (data.status ? ' · HTTP ' + data.status : ''));
+        questionEl.value = question;
+        statusEl.textContent = 'The request failed — the failed turn was not added to conversation memory.';
+        return;
+      }
+      const trace = data.trace || {};
+      const guardrail = trace.guardrail || {};
+      const generation = trace.generation || {};
+      const prompt = trace.prompt || {};
+      const assistantMsg = {
+        role: 'assistant',
+        text: data.text || '',
+        refused: !!data.refused,
+        sources: data.sources || [],
+        cited: (trace.final && trace.final.cited) || [],
+        citation_summary: (trace.final && trace.final.citation_summary) || '',
+        model_refused: !!(trace.final && trace.final.model_refused),
+        provider: data.provider || '',
+        model: data.model || data.model_requested || '',
+        elapsed_s: data.elapsed_s,
+        usage_text: fmtUsage(generation.usage),
+        guardrail: {
+          enabled: guardrail.enabled !== false,
+          passed: guardrail.passed,
+          distance: guardrail.best_distance,
+          threshold: guardrail.threshold,
+        },
+        history_used: data.history_used != null ? data.history_used : history.length,
+        followup_search: !!data.followup_search,
+        retrieval_query: data.retrieval_query || question,
+        prompt: {
+          system_prompt: prompt.system_prompt || '',
+          context: prompt.context || '',
+          history: prompt.history || '',
+          question: prompt.question || '',
+          user_prompt: prompt.user_prompt || '',
+          system_chars: prompt.system_chars || 0,
+          context_chars: prompt.context_chars || 0,
+          history_chars: prompt.history_chars || 0,
+          question_chars: prompt.question_chars || 0,
+        },
+      };
+      const idx = state.messages.length;
+      state.messages.push(assistantMsg);
+      saveState();
+      appendMessageDom(Object.assign({ idx: idx }, assistantMsg));
+      statusEl.textContent = 'Answered in ' + Number(data.elapsed_s || 0).toFixed(2) + ' s using ' +
+        ((data.sources || []).length) + ' retrieved passages' +
+        (assistantMsg.history_used ? ' and ' + assistantMsg.history_used + ' remembered messages.' : '.') +
+        ' (guardrail disabled in chatbot)';
+    } catch (err) {
+      removeTyping();
+      state.messages.pop();
+      saveState();
+      appendErrorDom(err.message || String(err));
+      questionEl.value = question;
+      statusEl.textContent = 'Could not complete the request.';
+    } finally {
+      state.running = false;
+      sendBtn.disabled = false;
+      questionEl.disabled = false;
+      questionEl.focus();
+    }
+  }
+
+  formEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendQuestion(questionEl.value);
+  });
+  document.querySelectorAll('button.example').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.running) sendQuestion(btn.dataset.q || '');
+    });
+  });
+  clearBtn.addEventListener('click', () => {
+    if (state.running) return;
+    state.messages = [];
+    saveState();
+    chatLog.innerHTML = welcomeHtml();
+    statusEl.textContent = 'Conversation cleared — the next question starts fresh with no memory.';
+    questionEl.focus();
+    updateMemoryChip();
+  });
+  document.addEventListener('click', (e) => {
+    const citeBtn = e.target.closest('button.cite-link');
+    if (!citeBtn) return;
+    const target = document.getElementById('source-' + citeBtn.dataset.msg + '-' + citeBtn.dataset.cite);
+    if (target) {
+      const details = target.closest('details');
+      if (details) details.open = true;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.add('highlight');
+      setTimeout(() => target.classList.remove('highlight'), 1800);
+    }
+  });
+
+  state.messages = loadState().map((m) => {
+    if (m.role === 'user') return { role: 'user', text: String(m.text || '') };
+    if (m.usage_text == null && m.usage) m.usage_text = fmtUsage(m.usage);
+    return m;
+  });
+  loadModels();
+  renderAll();
+})();
+</script>
+</body>
+</html>
